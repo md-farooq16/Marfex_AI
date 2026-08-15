@@ -5,8 +5,18 @@ import cors from 'cors';
 import morgan from 'morgan';
 import authRouter from './routes/auth.routes.js';
 import chatRouter from './routes/chat.routes.js';
+import connectToDB from './config/db.js';
 
 const app = express();
+
+app.use(async (req, res, next) => {
+  try {
+    await connectToDB();
+  } catch (e) {
+    // continue
+  }
+  next();
+});
 
 app.use(
   morgan("dev", {
