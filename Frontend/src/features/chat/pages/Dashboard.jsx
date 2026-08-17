@@ -341,7 +341,7 @@ const Dashboard = () => {
   const activeChat = chats[currentChatId] || Object.values(chats).find((c) => c._id === currentChatId);
   const activeMessages = activeChat?.messages || [];
 
-  // Scoped Auto Scroll to Prevent Window Viewport Bouncing
+  // Scoped Auto Scroll to follow live streaming tokens smoothly
   useEffect(() => {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({
@@ -349,7 +349,7 @@ const Dashboard = () => {
         behavior: 'smooth',
       });
     }
-  }, [activeMessages, loading]);
+  }, [activeMessages, activeMessages[activeMessages.length - 1]?.content, loading]);
 
   const quickPrompts = [
     { title: 'Deep Code Audit', desc: 'Scan repository for performance & security gaps', icon: Code },
@@ -615,7 +615,7 @@ const Dashboard = () => {
               })}
 
               {/* Thinking Indicator */}
-              {loading && (
+              {loading && (!activeMessages.length || activeMessages[activeMessages.length - 1]?.role === 'user') && (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}

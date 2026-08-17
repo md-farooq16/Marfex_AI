@@ -1,7 +1,17 @@
 import { useSelector, useDispatch } from 'react-redux';
 import { initializeSocketConnection, getSocket, sendMessageSocket } from '../service/chat.socket';
 import { sendMessage, getChats, getMessages, deleteChat } from '../service/chat.api';
-import { setChats, setCurrentChatId, setLoading, setError } from '../chat.slice';
+import {
+    setChats,
+    setCurrentChatId,
+    addOptimisticUserMessage,
+    appendStreamChunk,
+    reconcileChat,
+    setChatMessages,
+    removeChat,
+    setLoading,
+    setError,
+} from '../chat.slice';
 
 export const useChat = () => {
     const dispatch = useDispatch();
@@ -14,7 +24,10 @@ export const useChat = () => {
             const chatsMap = {};
             if (Array.isArray(data.chats)) {
                 data.chats.forEach((c) => {
-                    chatsMap[c._id] = { ...c, messages: [] };
+                    chatsMap[c._id] = {
+                        ...c,
+                        messages: chats[c._id]?.messages || [],
+                    };
                 });
             }
             dispatch(setChats(chatsMap));
@@ -25,54 +38,30 @@ export const useChat = () => {
         }
     }
 
-    // initialize socket and register listeners once
+    // Initialize socket and register listeners once
     function initSocket() {
         initializeSocketConnection();
         try {
             const s = getSocket();
             if (!s) return;
+
             s.off('message');
             s.on('message', (data) => {
-                const { chatId, chat: chatObj, messages } = data || {};
+                const { chatId, chat: chatObj, messages, title, tempChatId } = data || {};
                 const activeId = chatId || (chatObj && chatObj._id);
                 if (!activeId) return;
 
-                dispatch(setChats((prevChats) => {
-                    // remove/replace any pending chat that matches a user message contained in server messages
-                    const next = { ...prevChats };
-
-                    try {
-                        const serverUserContents = (messages || []).filter(m => m.role === 'user').map(m => m.content);
-                        for (const k of Object.keys(next)) {
-                            if (k && k.startsWith('pending-')) {
-                                const pending = next[k];
-                                const pendingUser = (pending.messages || []).filter(m => m.role === 'user').map(m => m.content);
-                                const intersects = pendingUser.some(p => serverUserContents.includes(p));
-                                if (intersects) {
-                                    // remove pending placeholder
-                                    delete next[k];
-                                }
-                            }
-                        }
-                    } catch {
-                        // ignore reconciliation errors
-                    }
-
-                    // set canonical chat/messages from server (overwrite to avoid duplicates)
-                    next[activeId] = {
-                        ...(next[activeId] || {}),
-                        ...chatObj,
-                        _id: activeId,
-                        title: (chatObj && chatObj.title) || (next[activeId] && next[activeId].title) || data.title || 'New Chat',
-                        messages: messages || (next[activeId] && next[activeId].messages) || []
-                    };
-
-                    return next;
+                dispatch(reconcileChat({
+                    chatId: activeId,
+                    tempChatId,
+                    chat: chatObj,
+                    messages,
+                    title: title || (chatObj && chatObj.title),
                 }));
 
-                if (activeId) dispatch(setCurrentChatId(activeId));
+                dispatch(setLoading(false));
             });
-            
+
             s.off('typing');
             s.on('typing', (data) => {
                 const { typing } = data || {};
@@ -85,67 +74,35 @@ export const useChat = () => {
                 if (typeof searching === 'boolean') dispatch(setLoading(searching));
             });
 
-            // handle streamed chunks
+            // Handle streamed chunks cleanly per turn
             s.off('message_stream');
             s.on('message_stream', (data) => {
-                const { chatId, chunk, title } = data || {};
+                const { chatId, tempChatId, chunk, title } = data || {};
                 if (!chatId) return;
 
-                dispatch(setChats((prevChats) => {
-                    const next = { ...prevChats };
-                    const prev = next[chatId] || {};
-                    const existing = prev.messages || [];
-
-                    // try to find last AI message in existing canonical chat
-                    let aiIndex = -1;
-                    for (let i = existing.length - 1; i >= 0; i--) {
-                        if (existing[i].role === 'ai') { aiIndex = i; break; }
-                    }
-
-                    if (aiIndex === -1) {
-                        // append new AI placeholder
-                        next[chatId] = {
-                            ...prev,
-                            _id: chatId,
-                            title: prev.title || title || 'New Chat',
-                            messages: [...existing, { content: chunk, role: 'ai' }]
-                        };
-                        return next;
-                    }
-
-                    // update existing AI message content
-                    const updated = existing.slice();
-                    updated[aiIndex] = { ...updated[aiIndex], content: (updated[aiIndex].content || '') + chunk };
-
-                    next[chatId] = {
-                        ...prev,
-                        _id: chatId,
-                        title: prev.title || title || 'New Chat',
-                        messages: updated
-                    };
-
-                    return next;
+                dispatch(appendStreamChunk({
+                    chatId,
+                    tempChatId,
+                    chunk,
+                    title,
                 }));
             });
         } catch {
-            // ignore
+            // ignore socket errors
         }
     }
 
     async function selectChat(chatId) {
+        if (!chatId) return;
         try {
             dispatch(setCurrentChatId(chatId));
             dispatch(setLoading(true));
             const data = await getMessages(chatId);
 
-            dispatch(setChats((prevChats) => ({
-                ...prevChats,
-                [chatId]: {
-                    ...(prevChats[chatId] || {}),
-                    _id: chatId,
-                    messages: data.messages || []
-                }
-            })));
+            dispatch(setChatMessages({
+                chatId,
+                messages: data.messages || [],
+            }));
         } catch (err) {
             dispatch(setError(err.message || "Failed to load messages"));
         } finally {
@@ -154,58 +111,61 @@ export const useChat = () => {
     }
 
     async function sendMessageHandler({ message, chatId, webSearch = false }) {
+        if (!message || !message.trim()) return;
+
+        const trimmedMsg = message.trim();
+        const isNewChat = !chatId;
+        const tempChatId = isNewChat ? `temp-${Date.now()}` : null;
+        const targetChatId = chatId || tempChatId;
+
+        // Instant optimistic transition: immediately display user message in the active chat view
+        dispatch(addOptimisticUserMessage({
+            chatId: chatId || null,
+            tempChatId,
+            message: trimmedMsg,
+        }));
         dispatch(setLoading(true));
+
         try {
-            // Prefer socket send for live updates
             const socket = getSocket() || initializeSocketConnection();
             if (socket && socket.connected) {
-                // optimistic UI: append user message immediately
-                const activeId = chatId || null;
-                dispatch(setChats((prevChats) => {
-                    const prev = prevChats[activeId] || {};
-                    const existing = prev.messages || [];
-                    const newId = activeId || 'pending-' + Date.now();
-                    return {
-                        ...prevChats,
-                        [newId]: {
-                            ...prev,
-                            _id: newId,
-                            title: prev.title || 'New Chat',
-                            messages: [...existing, { content: message, role: 'user' }]
-                        }
-                    };
-                }));
-
-                sendMessageSocket({ message, chat: chatId, webSearch });
+                sendMessageSocket({
+                    message: trimmedMsg,
+                    chat: chatId || null,
+                    tempChatId,
+                    webSearch,
+                });
             } else {
-                // fallback to HTTP
-                const data = await sendMessage({ message, chatId, webSearch });
-                const { AI: aiResponse, title, chat } = data;
+                // HTTP fallback
+                const data = await sendMessage({
+                    message: trimmedMsg,
+                    chatId: chatId || null,
+                    webSearch,
+                });
 
-                const activeId = chat?._id || chatId;
+                const { AI: aiResponse, title, chat, messages: returnedMessages } = data || {};
+                const activeId = chat?._id || chatId || targetChatId;
 
-                const pendingChat = {
-                    ...(chat || {}),
-                    _id: activeId,
-                    title: title || "New Chat",
-                    messages: [
-                        { content: message, role: "user" },
-                        { content: aiResponse, role: "ai" }
-                    ]
-                };
-
-                dispatch(setChats((prevChats) => ({
-                    ...prevChats,
-                    [activeId]: pendingChat
-                })));
-
-                if (activeId) {
-                    dispatch(setCurrentChatId(activeId));
+                let finalMessages = returnedMessages;
+                if (!finalMessages) {
+                    const prevMessages = chats[targetChatId]?.messages || [];
+                    finalMessages = [
+                        ...prevMessages,
+                        { content: aiResponse, role: 'ai', createdAt: new Date().toISOString() }
+                    ];
                 }
+
+                dispatch(reconcileChat({
+                    chatId: activeId,
+                    tempChatId,
+                    chat,
+                    messages: finalMessages,
+                    title: title || chat?.title,
+                }));
+                dispatch(setLoading(false));
             }
         } catch (err) {
             dispatch(setError(err.message || "Failed to send message"));
-        } finally {
             dispatch(setLoading(false));
         }
     }
@@ -216,16 +176,7 @@ export const useChat = () => {
         try {
             dispatch(setLoading(true));
             await deleteChat(chatId);
-
-            dispatch(setChats((prevChats) => {
-                const next = { ...prevChats };
-                delete next[chatId];
-                return next;
-            }));
-
-            if (currentChatId === chatId) {
-                dispatch(setCurrentChatId(null));
-            }
+            dispatch(removeChat(chatId));
         } catch (err) {
             dispatch(setError(err.message || "Failed to delete chat"));
         } finally {
@@ -248,6 +199,6 @@ export const useChat = () => {
         selectChat,
         sendMessageHandler,
         deleteChatHandler,
-        newChatHandler
+        newChatHandler,
     };
 };

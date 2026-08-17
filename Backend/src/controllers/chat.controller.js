@@ -34,7 +34,9 @@ export async function chatController(req, res) {
             role: "ai",
         });
 
-        res.status(200).json({ AI: aiResponse, title, chat });
+        const allMessages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
+
+        res.status(200).json({ AI: aiResponse, title, chat, messages: allMessages });
     } catch (error) {
         console.error("Error in chat controller:", error);
         res.status(500).json({ error: "Failed to process chat message" });

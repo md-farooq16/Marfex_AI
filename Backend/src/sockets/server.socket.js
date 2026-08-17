@@ -66,22 +66,23 @@ export function initSocket(httpServer) {
         }
 
         const activeChatId = chatId || chat?._id;
+        const tempChatId = payload?.tempChatId || null;
 
         // Save user input
         await messageModel.create({ chat: activeChatId, content: message, role: 'user' });
 
         const messages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
 
-        socket.emit('typing', { chatId: activeChatId, typing: true });
+        socket.emit('typing', { chatId: activeChatId, tempChatId, typing: true });
 
         if (webSearch) {
-          socket.emit('searching_web', { chatId: activeChatId, searching: true });
+          socket.emit('searching_web', { chatId: activeChatId, tempChatId, searching: true });
         }
 
         const aiResponse = await generateResponse(messages, { webSearch });
 
         if (webSearch) {
-          socket.emit('searching_web', { chatId: activeChatId, searching: false });
+          socket.emit('searching_web', { chatId: activeChatId, tempChatId, searching: false });
         }
 
         // Stream simulated tokens
@@ -89,10 +90,11 @@ export function initSocket(httpServer) {
         for (let i = 0; i < streamChunks.length; i++) {
           socket.emit('message_stream', {
             chatId: activeChatId,
+            tempChatId,
             chunk: streamChunks[i],
             index: i,
             total: streamChunks.length,
-            title,
+            title: title || chat?.title,
           });
           await new Promise((r) => setTimeout(r, 8));
         }
@@ -100,17 +102,18 @@ export function initSocket(httpServer) {
         // Persist AI response
         await messageModel.create({ chat: activeChatId, content: aiResponse, role: 'ai' });
 
+        // Retrieve full conversation history
+        const allMessages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
+
         socket.emit('message', {
           chat: chat || null,
           chatId: activeChatId,
-          messages: [
-            { content: message, role: 'user' },
-            { content: aiResponse, role: 'ai' },
-          ],
-          title,
+          tempChatId,
+          messages: allMessages,
+          title: title || chat?.title,
         });
 
-        socket.emit('typing', { chatId: activeChatId, typing: false });
+        socket.emit('typing', { chatId: activeChatId, tempChatId, typing: false });
       } catch (error) {
         console.error('Socket send_message error:', error);
         socket.emit('error', { message: 'Failed to process message' });
