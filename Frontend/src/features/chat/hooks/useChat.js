@@ -129,7 +129,9 @@ export const useChat = () => {
         dispatch(setLoading(true));
 
         try {
-            const socket = getSocket() || initializeSocketConnection();
+            const socket = import.meta.env.PROD
+                ? null
+                : getSocket() || initializeSocketConnection();
             if (socket && socket.connected) {
                 sendMessageSocket({
                     message: effectiveMsg,

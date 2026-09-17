@@ -170,3 +170,7 @@ https://your-backend.vercel.app/api/health
 
 The response reports which providers are configured as `true`. A changed Vercel
 environment variable is only available to a new deployment.
+
+Vercel's serverless runtime is used for the Backend project, so production chat
+requests use the HTTP API. Socket.IO streaming remains enabled for local
+development and traditional Node hosting.
