@@ -30,5 +30,28 @@ export function getSocket() {
 
 export function sendMessageSocket(payload) {
   if (!socket) socket = initializeSocketConnection();
-  socket.emit('send_message', payload);
+
+  if (socket.connected) {
+    socket.emit('send_message', payload);
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    const onConnect = () => {
+      cleanup();
+      socket.emit('send_message', payload);
+      resolve();
+    };
+    const onError = (error) => {
+      cleanup();
+      reject(error instanceof Error ? error : new Error('Socket connection failed'));
+    };
+    const cleanup = () => {
+      socket.off('connect', onConnect);
+      socket.off('connect_error', onError);
+    };
+
+    socket.once('connect', onConnect);
+    socket.once('connect_error', onError);
+  });
 }

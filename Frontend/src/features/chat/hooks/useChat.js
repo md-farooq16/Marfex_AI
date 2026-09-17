@@ -87,6 +87,12 @@ export const useChat = () => {
                     title,
                 }));
             });
+
+            s.off('error');
+            s.on('error', (data) => {
+                dispatch(setError(data?.message || 'Failed to stream the response'));
+                dispatch(setLoading(false));
+            });
         } catch {
             // ignore socket errors
         }
@@ -132,8 +138,8 @@ export const useChat = () => {
             const socket = import.meta.env.PROD
                 ? null
                 : getSocket() || initializeSocketConnection();
-            if (socket && socket.connected) {
-                sendMessageSocket({
+            if (socket) {
+                await sendMessageSocket({
                     message: effectiveMsg,
                     chat: chatId || null,
                     tempChatId,
