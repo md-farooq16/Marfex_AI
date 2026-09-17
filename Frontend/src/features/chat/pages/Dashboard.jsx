@@ -65,6 +65,52 @@ const renderTextWithLinks = (text) => {
   return parts.length > 0 ? parts : text;
 };
 
+const renderInlineMarkdown = (text) => {
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).filter(Boolean);
+  return tokens.map((token, index) => {
+    if (token.startsWith('`') && token.endsWith('`')) {
+      return <code key={index} className="rounded-md bg-emerald-950/60 px-1.5 py-0.5 font-mono text-[0.9em] text-emerald-300">{token.slice(1, -1)}</code>;
+    }
+    if (token.startsWith('**') && token.endsWith('**')) {
+      return <strong key={index} className="font-semibold text-emerald-200">{token.slice(2, -2)}</strong>;
+    }
+    return <React.Fragment key={index}>{renderTextWithLinks(token)}</React.Fragment>;
+  });
+};
+
+const renderMarkdownBlocks = (text) => {
+  const lines = text.split(/\r?\n/);
+  const blocks = [];
+  let list = [];
+  const flushList = () => {
+    if (!list.length) return;
+    blocks.push(<ul key={`list-${blocks.length}`} className="my-2 list-disc space-y-1 pl-5 marker:text-emerald-400">{list.map((item, index) => <li key={index}>{renderInlineMarkdown(item)}</li>)}</ul>);
+    list = [];
+  };
+
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushList();
+      return;
+    }
+    const listMatch = trimmed.match(/^[-*]\s+(.+)/);
+    if (listMatch) {
+      list.push(listMatch[1]);
+      return;
+    }
+    flushList();
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)/);
+    blocks.push(
+      headingMatch
+        ? <h3 key={`heading-${index}`} className="mt-4 mb-1 text-base font-bold tracking-tight text-emerald-300">{renderInlineMarkdown(headingMatch[1])}</h3>
+        : <p key={`line-${index}`} className="min-h-[1.25rem]">{renderInlineMarkdown(trimmed)}</p>
+    );
+  });
+  flushList();
+  return blocks;
+};
+
 // Code Block & Markdown Formatting Component
 const FormattedMessage = ({ content, isDarkMode }) => {
   if (!content) return null;
@@ -110,9 +156,7 @@ const FormattedMessage = ({ content, isDarkMode }) => {
         }
 
         return (
-          <div key={i} className="whitespace-pre-wrap">
-            {renderTextWithLinks(part.value, isDarkMode)}
-          </div>
+          <div key={i}>{renderMarkdownBlocks(part.value)}</div>
         );
       })}
     </div>
@@ -289,7 +333,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
       <div className="pointer-events-none absolute -inset-0.5 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 blur-xl bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-emerald-400/20" />
 
       <div
-        className={`relative rounded-3xl p-3 border backdrop-blur-2xl shadow-2xl transition-all duration-300 ${
+        className={`relative rounded-[1.75rem] p-3 border backdrop-blur-2xl shadow-2xl transition-all duration-300 ${
           isDarkMode
             ? 'bg-[#060c08]/90 border-emerald-900/60 shadow-black/80 group-hover:border-emerald-500/50'
             : 'bg-white/90 border-slate-200/80 shadow-slate-200/60 group-hover:border-emerald-400/50'
@@ -404,7 +448,8 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
             onKeyDown={handleKeyDown}
             rows={1}
             placeholder="Ask Marfex AI anything, or type '/' for commands..."
-            className={`w-full bg-transparent resize-none text-sm focus:outline-none placeholder-slate-500 max-h-40 ${
+            aria-label="Message Marfex AI"
+            className={`w-full bg-transparent resize-none text-[15px] leading-6 focus:outline-none placeholder-slate-500 max-h-40 ${
               isDarkMode ? 'text-slate-100' : 'text-slate-900'
             }`}
           />
@@ -812,7 +857,7 @@ const Dashboard = () => {
                     </div>
 
                     <div
-                      className={`max-w-[80%] rounded-2xl p-4 text-sm leading-relaxed border ${
+                      className={`max-w-[min(88%,52rem)] rounded-2xl p-4 text-[15px] leading-7 border shadow-sm ${
                         isUser
                           ? isDarkMode
                             ? 'bg-emerald-950/40 border-emerald-800/50 text-slate-100'
