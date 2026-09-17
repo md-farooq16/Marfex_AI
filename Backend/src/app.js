@@ -12,15 +12,25 @@ const app = express();
 
 const isConfigured = (value) => Boolean(value && !value.startsWith("your_"));
 
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
+app.get("/api/health", async (req, res) => {
+  try {
+    await connectToDB();
+  } catch (error) {
+    return res.status(503).json({
+      status: "error",
+      database: false,
+      message: "Database connection is unavailable.",
+    });
+  }
+
+  return res.status(200).json({
     status: "ok",
     providers: {
       gemini: isConfigured(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
       mistral: isConfigured(process.env.MISTRAL_API_KEY),
       tavily: isConfigured(process.env.TAVILY_API_KEY),
     },
-    database: isConfigured(process.env.MONGO_URI),
+    database: true,
     jwt: isConfigured(process.env.JWT_SECRET),
   });
 });
@@ -28,10 +38,13 @@ app.get("/api/health", (req, res) => {
 app.use(async (req, res, next) => {
   try {
     await connectToDB();
-  } catch (e) {
-    // continue
+    next();
+  } catch (error) {
+    console.error("Database unavailable:", error.message);
+    res.status(503).json({
+      error: "Database connection is unavailable. Check the backend MONGO_URI.",
+    });
   }
-  next();
 });
 
 app.use(
