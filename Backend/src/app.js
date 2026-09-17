@@ -5,6 +5,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import authRouter from './routes/auth.routes.js';
 import chatRouter from './routes/chat.routes.js';
+import uploadRouter from './routes/upload.routes.js';
 import connectToDB from './config/db.js';
 
 const app = express();
@@ -55,6 +56,7 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static('uploads'));
 
 app.get("/", (req, res) => {
   res.send("Marfex AI Backend Running");
@@ -62,5 +64,6 @@ app.get("/", (req, res) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/chats", chatRouter);
+app.use("/api/upload", uploadRouter);
 
 export default app;

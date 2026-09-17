@@ -32,6 +32,16 @@ const messageSchema = new mongoose.Schema(
         snippet: String,
       },
     ],
+
+    attachments: [
+      {
+        name: String,
+        url: String,
+        fileType: String,
+        size: Number,
+        s3Key: String,
+      },
+    ],
   },
   {
     timestamps: true,

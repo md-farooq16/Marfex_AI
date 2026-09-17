@@ -31,6 +31,7 @@ const chatSlice = createSlice({
             state.chats[targetId].messages.push({
                 role: 'user',
                 content: message,
+                attachments: action.payload.attachments || [],
                 _id: 'temp-u-' + Date.now(),
                 createdAt: new Date().toISOString(),
             });
