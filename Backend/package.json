@@ -13,6 +13,8 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1134.0",
+    "@aws-sdk/s3-request-presigner": "^3.1134.0",
     "@langchain/google-genai": "^2.2.0",
     "@langchain/mistralai": "^1.2.0",
     "bcrypt": "^6.0.0",
@@ -26,6 +28,7 @@
     "langchain": "^1.5.3",
     "mongoose": "^9.8.0",
     "morgan": "^1.11.0",
+    "multer": "^2.4.0",
     "nodemailer": "^9.0.3",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3"
