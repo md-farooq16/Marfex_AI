@@ -10,6 +10,21 @@ import connectToDB from './config/db.js';
 
 const app = express();
 
+const isConfigured = (value) => Boolean(value && !value.startsWith("your_"));
+
+app.get("/api/health", (req, res) => {
+  res.status(200).json({
+    status: "ok",
+    providers: {
+      gemini: isConfigured(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
+      mistral: isConfigured(process.env.MISTRAL_API_KEY),
+      tavily: isConfigured(process.env.TAVILY_API_KEY),
+    },
+    database: isConfigured(process.env.MONGO_URI),
+    jwt: isConfigured(process.env.JWT_SECRET),
+  });
+});
+
 app.use(async (req, res, next) => {
   try {
     await connectToDB();

@@ -770,7 +770,12 @@ const Dashboard = () => {
                   console.error(e);
                 }
               }}
-              className="p-2 rounded-xl border text-xs font-semibold cursor-pointer"
+              aria-label="Log out"
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 ${
+                isDarkMode
+                  ? 'bg-[#060b08] border-emerald-900/60 text-slate-200 hover:bg-red-950/40 hover:border-red-500/60 hover:text-red-300 focus-visible:ring-offset-[#030604]'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-red-50 hover:border-red-300 hover:text-red-700 shadow-sm focus-visible:ring-offset-[#f4f7f5]'
+              }`}
             >
               Logout
             </button>

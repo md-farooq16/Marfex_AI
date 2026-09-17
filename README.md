@@ -151,4 +151,22 @@ For a deep architectural review, sub-100ms latency telemetry benchmarks, failure
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 3. Add Environment Variable:
-   - `VITE_API_URL`: Your deployed backend URL (e.g. `https://marfex-backend.onrender.com`)
+   - `VITE_API_URL`: Your deployed backend URL (e.g. `https://marfex-ai-backend.vercel.app`)
+
+### Deploying Backend on Vercel
+The backend must be deployed as a separate Vercel project with **Root Directory** set to
+`Backend`. The `Backend/vercel.json` file routes requests to the serverless entry point.
+Add every variable from [`Backend/.env.example`](./Backend/.env.example) to the Backend
+project's **Settings → Environment Variables** for the environments you deploy
+(Production, Preview, and Development), then trigger a new deployment. Frontend variables
+must start with `VITE_`; provider keys such as `GEMINI_API_KEY` must only be added to the
+Backend project and are never exposed to the browser.
+
+After deployment, verify the configuration without exposing key values:
+
+```text
+https://your-backend.vercel.app/api/health
+```
+
+The response reports which providers are configured as `true`. A changed Vercel
+environment variable is only available to a new deployment.
