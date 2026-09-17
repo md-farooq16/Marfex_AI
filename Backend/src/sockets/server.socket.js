@@ -2,7 +2,7 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import chatModel from '../models/chat.model.js';
 import messageModel from '../models/message.model.js';
-import { generateResponse, generateChatTitle } from '../services/ai.service.js';
+import { streamResponse, generateChatTitle } from '../services/ai.service.js';
 
 let io;
 
@@ -14,17 +14,6 @@ function parseCookie(cookieHeader = '') {
     cookies[k.trim()] = decodeURIComponent((v || []).join('=').trim());
   });
   return cookies;
-}
-
-function chunkString(str, size = 15) {
-  if (!str) return [];
-  const chunks = [];
-  let i = 0;
-  while (i < str.length) {
-    chunks.push(str.slice(i, i + size));
-    i += size;
-  }
-  return chunks;
 }
 
 export function initSocket(httpServer) {
@@ -41,8 +30,16 @@ export function initSocket(httpServer) {
     try {
       const cookieHeader = socket.handshake.headers?.cookie || '';
       const cookies = parseCookie(cookieHeader);
-      if (cookies.token) {
-        socket.user = jwt.verify(cookies.token, process.env.JWT_SECRET);
+      const authHeader = socket.handshake.headers?.authorization;
+      const authToken = socket.handshake.auth?.token;
+
+      const token =
+        cookies.token ||
+        (authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null) ||
+        authToken;
+
+      if (token) {
+        socket.user = jwt.verify(token, process.env.JWT_SECRET);
       }
     } catch (err) {
       // Allow connection; controller validation handles non-token requests
@@ -50,26 +47,33 @@ export function initSocket(httpServer) {
 
     socket.on('send_message', async (payload) => {
       try {
-        const { message, chat: chatId, webSearch = false } = payload || {};
+        const { message, chat: chatId, webSearch = false, attachments = [] } = payload || {};
         const userId = socket.user?.id;
 
-        if (!message || !message.trim()) {
-          return socket.emit('error', { message: 'Message cannot be empty.' });
+        if ((!message || !message.trim()) && (!attachments || attachments.length === 0)) {
+          return socket.emit('error', { message: 'Message or attachment is required.' });
         }
+
+        const effectiveMessage = (message || '').trim() || (attachments.length > 0 ? `[Attached ${attachments.length} file(s)]` : '');
 
         let chat = null;
         let title = null;
 
         if (!chatId) {
-          title = await generateChatTitle(message);
+          title = await generateChatTitle(effectiveMessage);
           chat = await chatModel.create({ user: userId, title });
         }
 
         const activeChatId = chatId || chat?._id;
         const tempChatId = payload?.tempChatId || null;
 
-        // Save user input
-        await messageModel.create({ chat: activeChatId, content: message, role: 'user' });
+        // Save user input with attachment metadata
+        await messageModel.create({
+          chat: activeChatId,
+          content: effectiveMessage,
+          role: 'user',
+          attachments,
+        });
 
         const messages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
 
@@ -79,30 +83,33 @@ export function initSocket(httpServer) {
           socket.emit('searching_web', { chatId: activeChatId, tempChatId, searching: true });
         }
 
-        const aiResponse = await generateResponse(messages, { webSearch });
+        // Sub-100ms real-time token streaming callback
+        const onToken = (chunk, provider) => {
+          socket.emit('message_stream', {
+            chatId: activeChatId,
+            tempChatId,
+            chunk,
+            provider,
+            title: title || chat?.title,
+          });
+        };
+
+        const result = await streamResponse(messages, { webSearch, attachments }, onToken);
 
         if (webSearch) {
           socket.emit('searching_web', { chatId: activeChatId, tempChatId, searching: false });
         }
 
-        // Stream simulated tokens
-        const streamChunks = chunkString(aiResponse);
-        for (let i = 0; i < streamChunks.length; i++) {
-          socket.emit('message_stream', {
-            chatId: activeChatId,
-            tempChatId,
-            chunk: streamChunks[i],
-            index: i,
-            total: streamChunks.length,
-            title: title || chat?.title,
-          });
-          await new Promise((r) => setTimeout(r, 8));
-        }
+        // Persist AI response with structured sources
+        await messageModel.create({
+          chat: activeChatId,
+          content: result.text,
+          role: 'ai',
+          webSearch,
+          sources: result.sources || [],
+        });
 
-        // Persist AI response
-        await messageModel.create({ chat: activeChatId, content: aiResponse, role: 'ai' });
-
-        // Retrieve full conversation history
+        // Retrieve full updated conversation history
         const allMessages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
 
         socket.emit('message', {
@@ -110,7 +117,9 @@ export function initSocket(httpServer) {
           chatId: activeChatId,
           tempChatId,
           messages: allMessages,
+          sources: result.sources || [],
           title: title || chat?.title,
+          provider: result.provider,
         });
 
         socket.emit('typing', { chatId: activeChatId, tempChatId, typing: false });

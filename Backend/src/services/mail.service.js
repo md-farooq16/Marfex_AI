@@ -7,6 +7,18 @@ const OAuth2 = google.auth.OAuth2;
 function createTransporter() {
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, EMAIL_USER, EMAIL_PASS } = process.env;
 
+  // Direct Gmail SMTP with Google App Password (Fastest & Most Reliable)
+  if (EMAIL_USER && EMAIL_PASS) {
+    return nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: EMAIL_USER,
+        pass: EMAIL_PASS,
+      },
+    });
+  }
+
+  // Fallback to OAuth2 if configured
   if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REFRESH_TOKEN) {
     const oauth2Client = new OAuth2(
       GOOGLE_CLIENT_ID,
@@ -28,14 +40,7 @@ function createTransporter() {
     });
   }
 
-  // Fallback to standard SMTP
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: EMAIL_USER,
-      pass: EMAIL_PASS,
-    },
-  });
+  throw new Error("No valid email transport configuration (EMAIL_PASS or OAuth2 credentials) found.");
 }
 
 export async function sendEmail(to, subject, html) {

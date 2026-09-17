@@ -1,15 +1,21 @@
-import { generateResponse, generateChatTitle } from "../services/ai.service.js";
+import { streamResponse, generateChatTitle } from "../services/ai.service.js";
 import chatModel from "../models/chat.model.js";
 import messageModel from "../models/message.model.js";
 
 export async function chatController(req, res) {
     try {
-        const { message, chat: chatId, webSearch = false } = req.body;
+        const { message, chat: chatId, webSearch = false, attachments = [] } = req.body;
+
+        if ((!message || !message.trim()) && (!attachments || attachments.length === 0)) {
+            return res.status(400).json({ error: "Message or attachment is required" });
+        }
+
+        const effectiveMessage = (message || '').trim() || (attachments.length > 0 ? `[Attached ${attachments.length} file(s)]` : '');
 
         let chat = null, title = null;
 
         if (!chatId) {
-            title = await generateChatTitle(message);
+            title = await generateChatTitle(effectiveMessage);
             chat = await chatModel.create({
                 user: req.user.id,
                 title: title,
@@ -18,25 +24,35 @@ export async function chatController(req, res) {
 
         const activeChatId = chatId || chat._id;
 
-        const UserMessage = await messageModel.create({
+        await messageModel.create({
             chat: activeChatId,
-            content: message,
+            content: effectiveMessage,
             role: "user",
+            attachments,
         });
 
         const messages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
 
-        const aiResponse = await generateResponse(messages, { webSearch });
+        const result = await streamResponse(messages, { webSearch, attachments });
 
-        const AIMessage = await messageModel.create({
+        await messageModel.create({
             chat: activeChatId,
-            content: aiResponse,
+            content: result.text,
             role: "ai",
+            webSearch,
+            sources: result.sources || [],
         });
 
         const allMessages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
 
-        res.status(200).json({ AI: aiResponse, title, chat, messages: allMessages });
+        res.status(200).json({
+            AI: result.text,
+            title: title || chat?.title,
+            chat,
+            messages: allMessages,
+            sources: result.sources || [],
+            provider: result.provider,
+        });
     } catch (error) {
         console.error("Error in chat controller:", error);
         res.status(500).json({ error: "Failed to process chat message" });
@@ -55,7 +71,7 @@ export async function getChatsController(req, res) {
 }
 
 export async function getMessagesController(req, res) {
-    try{ 
+    try { 
         const { chatId } = req.params;
         const chat = await chatModel.findById(chatId);
         if (!chat) {
