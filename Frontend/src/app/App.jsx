@@ -4,14 +4,13 @@ import { router } from './app.routes';
 import { useAuth } from '../features/auth/hook/useAuth';
 
 function App() {
-  const auth = useAuth();
+  const { getMeHandler } = useAuth();
 
-   
   useEffect(() => {
-    auth.getMeHandler().catch(() => {
+    getMeHandler().catch(() => {
       // Ignore background auth fetch errors on app startup.
     });
-  }, []);
+  }, [getMeHandler]);
 
   return <RouterProvider router={router} />;
 }

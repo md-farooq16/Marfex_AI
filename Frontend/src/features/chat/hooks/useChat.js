@@ -110,10 +110,11 @@ export const useChat = () => {
         }
     }
 
-    async function sendMessageHandler({ message, chatId, webSearch = false }) {
-        if (!message || !message.trim()) return;
+    async function sendMessageHandler({ message, chatId, webSearch = false, attachments = [] }) {
+        const trimmedMsg = (message || '').trim();
+        if (!trimmedMsg && (!attachments || attachments.length === 0)) return;
 
-        const trimmedMsg = message.trim();
+        const effectiveMsg = trimmedMsg || (attachments.length > 0 ? `[Attached ${attachments.length} file(s)]` : '');
         const isNewChat = !chatId;
         const tempChatId = isNewChat ? `temp-${Date.now()}` : null;
         const targetChatId = chatId || tempChatId;
@@ -122,7 +123,8 @@ export const useChat = () => {
         dispatch(addOptimisticUserMessage({
             chatId: chatId || null,
             tempChatId,
-            message: trimmedMsg,
+            message: effectiveMsg,
+            attachments,
         }));
         dispatch(setLoading(true));
 
@@ -130,17 +132,19 @@ export const useChat = () => {
             const socket = getSocket() || initializeSocketConnection();
             if (socket && socket.connected) {
                 sendMessageSocket({
-                    message: trimmedMsg,
+                    message: effectiveMsg,
                     chat: chatId || null,
                     tempChatId,
                     webSearch,
+                    attachments,
                 });
             } else {
                 // HTTP fallback
                 const data = await sendMessage({
-                    message: trimmedMsg,
+                    message: effectiveMsg,
                     chatId: chatId || null,
                     webSearch,
+                    attachments,
                 });
 
                 const { AI: aiResponse, title, chat, messages: returnedMessages } = data || {};

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { useAuth } from '../../auth/hook/useAuth';
+import { uploadFile } from '../service/chat.api';
 
 // Helper to render inline markdown links
 const renderTextWithLinks = (text) => {
@@ -122,6 +123,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
   const [input, setInput] = useState('');
   const [webSearch, setWebSearch] = useState(true);
   const [attachments, setAttachments] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const textareaRef = useRef(null);
 
@@ -142,6 +144,33 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
       e.preventDefault();
       handleSubmit();
     }
+  };
+
+  const handleFileSelection = async (e) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const selected = Array.from(e.target.files);
+    setUploading(true);
+
+    for (const file of selected) {
+      try {
+        const response = await uploadFile(file);
+        if (response?.file) {
+          setAttachments((prev) => [...prev, response.file]);
+        }
+      } catch (err) {
+        console.warn('S3 upload fallback:', err.message);
+        setAttachments((prev) => [
+          ...prev,
+          {
+            name: file.name,
+            size: file.size,
+            fileType: file.type,
+            url: '',
+          },
+        ]);
+      }
+    }
+    setUploading(false);
   };
 
   const handleSubmit = () => {
@@ -171,7 +200,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
         />
 
         <AnimatePresence>
-          {attachments.length > 0 && (
+          {(attachments.length > 0 || uploading) && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -198,6 +227,12 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
                   </button>
                 </div>
               ))}
+              {uploading && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium bg-emerald-950/30 border border-emerald-800/30 text-emerald-400 animate-pulse">
+                  <Paperclip className="w-3 h-3 animate-spin" />
+                  <span>Uploading to AWS S3...</span>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -249,11 +284,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
                 type="file"
                 multiple
                 className="hidden"
-                onChange={(e) => {
-                  if (e.target.files) {
-                    setAttachments([...attachments, ...Array.from(e.target.files)]);
-                  }
-                }}
+                onChange={handleFileSelection}
               />
             </label>
 
@@ -336,10 +367,18 @@ const Dashboard = () => {
     initializeSocketConnection?.();
     initSocket?.();
     fetchChats?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activeChat = chats[currentChatId] || Object.values(chats).find((c) => c._id === currentChatId);
-  const activeMessages = activeChat?.messages || [];
+  const activeChat = useMemo(() => {
+    return chats[currentChatId] || Object.values(chats).find((c) => c._id === currentChatId);
+  }, [chats, currentChatId]);
+
+  const activeMessages = useMemo(() => {
+    return activeChat?.messages || [];
+  }, [activeChat]);
+
+  const lastMessageContent = activeMessages[activeMessages.length - 1]?.content;
 
   // Scoped Auto Scroll to follow live streaming tokens smoothly
   useEffect(() => {
@@ -349,7 +388,7 @@ const Dashboard = () => {
         behavior: 'smooth',
       });
     }
-  }, [activeMessages, activeMessages[activeMessages.length - 1]?.content, loading]);
+  }, [activeMessages.length, lastMessageContent, loading]);
 
   const quickPrompts = [
     { title: 'Deep Code Audit', desc: 'Scan repository for performance & security gaps', icon: Code },
@@ -360,8 +399,9 @@ const Dashboard = () => {
   const handleSendPrompt = (data) => {
     const textToSend = typeof data === 'string' ? data : data?.text;
     const webSearch = typeof data === 'object' ? Boolean(data?.webSearch) : false;
-    if (!textToSend) return;
-    sendMessageHandler({ message: textToSend, chatId: currentChatId, webSearch });
+    const attachments = typeof data === 'object' ? data?.attachments || [] : [];
+    if (!textToSend && attachments.length === 0) return;
+    sendMessageHandler({ message: textToSend, chatId: currentChatId, webSearch, attachments });
   };
 
   const handleDeleteSession = async (e, chatId) => {
@@ -605,9 +645,58 @@ const Dashboard = () => {
                       }`}
                     >
                       {isUser ? (
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                        <div>
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mb-2">
+                              {msg.attachments.map((att, aIdx) => (
+                                <div
+                                  key={aIdx}
+                                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-emerald-900/50 border border-emerald-700/60 text-emerald-200"
+                                >
+                                  <Paperclip className="w-3 h-3" />
+                                  <span className="max-w-[140px] truncate">{att.name}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <p className="whitespace-pre-wrap">{msg.content}</p>
+                        </div>
                       ) : (
-                        <FormattedMessage content={msg.content} isDarkMode={isDarkMode} />
+                        <div>
+                          <FormattedMessage content={msg.content} isDarkMode={isDarkMode} />
+                          {msg.sources && msg.sources.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-emerald-900/30">
+                              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400 mb-2">
+                                <Globe className="w-3.5 h-3.5 animate-pulse" />
+                                <span>Verified Real-Time Sources ({msg.sources.length})</span>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {msg.sources.map((src, sIdx) => (
+                                  <a
+                                    key={sIdx}
+                                    href={src.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-start gap-2 p-2 rounded-xl border border-emerald-900/40 bg-[#060c08]/60 hover:bg-emerald-950/40 hover:border-emerald-500/40 transition-all text-xs group"
+                                  >
+                                    <div className="p-1 rounded-md bg-emerald-500/10 text-emerald-400 mt-0.5 shrink-0">
+                                      <Globe className="w-3 h-3" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="font-semibold text-slate-200 truncate group-hover:text-emerald-300 flex items-center gap-1">
+                                        <span className="truncate">{src.title || "Web Source"}</span>
+                                        <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-60 group-hover:opacity-100" />
+                                      </div>
+                                      {src.snippet && (
+                                        <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">{src.snippet}</p>
+                                      )}
+                                    </div>
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   </motion.div>
