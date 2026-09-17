@@ -1,23 +1,20 @@
 import 'dotenv/config';
 import { fetchLiveData } from './liveData.service.js';
 
-// Primary Gemini models to attempt in order of preference
+// Primary Gemini models to attempt in order of preference (prioritizing active 200 OK models)
 const GEMINI_MODELS = [
-  "gemini-3.5-flash",
   "gemini-3.6-flash",
-  "gemini-3.7-flash",
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
   "gemini-flash-latest",
-  "gemini-2.5-flash-lite",
-  "gemini-3.1-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-1.5-flash"
+  "gemini-3.5-flash"
 ];
 
 // Secondary Mistral models to attempt in order of preference
 const MISTRAL_MODELS = [
   "open-mistral-7b",
   "codestral-latest",
-  "mistral-small-latest"
+  "ministral-8b-latest"
 ];
 
 /**

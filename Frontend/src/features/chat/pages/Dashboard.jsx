@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
   ShieldCheck,
   Mic,
+  MicOff,
   ArrowUp,
   Square,
   X,
@@ -127,12 +128,106 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const textareaRef = useRef(null);
 
+  const [isListening, setIsListening] = useState(false);
+  const [speechError, setSpeechError] = useState('');
+  const recognitionRef = useRef(null);
+  const baseTextRef = useRef('');
+
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
     }
   }, [input]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+    };
+  }, []);
+
+  const toggleListening = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setSpeechError('Voice input is not supported in this browser (Chrome, Edge, or Safari recommended).');
+      setTimeout(() => setSpeechError(''), 4000);
+      return;
+    }
+
+    if (isListening) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      setSpeechError('');
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        baseTextRef.current = input;
+      };
+
+      recognition.onresult = (event) => {
+        let interimTranscript = '';
+        let finalTranscript = '';
+
+        for (let i = 0; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript;
+          } else {
+            interimTranscript += transcript;
+          }
+        }
+
+        const currentSpeech = (finalTranscript || interimTranscript).trim();
+        if (currentSpeech) {
+          const base = baseTextRef.current.trim();
+          setInput(base ? `${base} ${currentSpeech}` : currentSpeech);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.warn('Speech recognition error:', event.error);
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setSpeechError('Microphone access denied. Please allow microphone permissions in your browser.');
+        } else if (event.error !== 'no-speech') {
+          setSpeechError(`Voice input error: ${event.error}`);
+        }
+        setIsListening(false);
+        setTimeout(() => setSpeechError(''), 4000);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      console.error('Failed to start speech recognition:', err);
+      setSpeechError('Microphone could not be started.');
+      setIsListening(false);
+      setTimeout(() => setSpeechError(''), 4000);
+    }
+  };
 
   const handleMouseMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -174,6 +269,14 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
   };
 
   const handleSubmit = () => {
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setIsListening(false);
+    }
     if (!input.trim() && attachments.length === 0) return;
     onSend?.({ text: input, webSearch, attachments });
     setInput('');
@@ -235,6 +338,62 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
               )}
             </motion.div>
           )}
+
+          {isListening && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="px-2 pb-2"
+            >
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border ${
+                  isDarkMode
+                    ? 'bg-red-950/40 border-red-900/60 text-red-300'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                <span className="flex h-2 w-2 relative">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                </span>
+                <span>Listening... Speak clearly into your microphone</span>
+                <button
+                  type="button"
+                  onClick={toggleListening}
+                  className="ml-auto underline hover:opacity-80 cursor-pointer text-[11px]"
+                >
+                  Done
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {speechError && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="px-2 pb-2"
+            >
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border ${
+                  isDarkMode
+                    ? 'bg-amber-950/40 border-amber-900/60 text-amber-300'
+                    : 'bg-amber-50 border-amber-200 text-amber-700'
+                }`}
+              >
+                <span>⚠️ {speechError}</span>
+                <button
+                  type="button"
+                  onClick={() => setSpeechError('')}
+                  className="ml-auto hover:opacity-75 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          )}
         </AnimatePresence>
 
         <div className="px-2 pt-1 pb-2">
@@ -290,14 +449,28 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
 
             <button
               type="button"
-              aria-label="Voice input"
-              className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                isDarkMode
+              onClick={toggleListening}
+              title={isListening ? 'Stop listening' : 'Voice input (Click to speak)'}
+              aria-label={isListening ? 'Stop voice input' : 'Voice input'}
+              className={`p-2 rounded-xl transition-all cursor-pointer relative ${
+                isListening
+                  ? 'bg-red-500/20 text-red-400 border border-red-500/40 shadow-sm shadow-red-500/20'
+                  : isDarkMode
                   ? 'text-slate-400 hover:text-emerald-400 hover:bg-emerald-950/30'
                   : 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100'
               }`}
             >
-              <Mic className="w-4 h-4" />
+              {isListening ? (
+                <>
+                  <MicOff className="w-4 h-4 text-red-400 animate-pulse" />
+                  <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                  </span>
+                </>
+              ) : (
+                <Mic className="w-4 h-4" />
+              )}
             </button>
           </div>
 
