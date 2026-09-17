@@ -335,8 +335,8 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
       <div
         className={`relative rounded-[1.75rem] p-3 border backdrop-blur-2xl shadow-2xl transition-all duration-300 ${
           isDarkMode
-            ? 'bg-[#060c08]/90 border-emerald-900/60 shadow-black/80 group-hover:border-emerald-500/50'
-            : 'bg-white/90 border-slate-200/80 shadow-slate-200/60 group-hover:border-emerald-400/50'
+            ? 'bg-[#0a0d0c]/95 border-slate-700/70 shadow-black/80 group-hover:border-slate-500/80'
+            : 'bg-white/95 border-slate-200 shadow-slate-200/60 group-hover:border-slate-300'
         }`}
       >
         <div
@@ -457,7 +457,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
 
         <div
           className={`flex items-center justify-between pt-2 border-t px-1 ${
-            isDarkMode ? 'border-emerald-900/30' : 'border-slate-100'
+            isDarkMode ? 'border-slate-800/80' : 'border-slate-100'
           }`}
         >
           <div className="flex items-center gap-1.5">
@@ -466,20 +466,20 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
               onClick={() => setWebSearch(!webSearch)}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 webSearch
-                  ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-400'
+                  ? 'bg-slate-700/60 border border-slate-500/70 text-slate-100'
                   : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 hover:bg-emerald-950/30'
+                  ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
                   : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
               }`}
             >
-              <Globe className={`w-3.5 h-3.5 ${webSearch ? 'text-emerald-400 animate-pulse' : ''}`} />
+              <Globe className={`w-3.5 h-3.5 ${webSearch ? 'text-slate-200' : ''}`} />
               <span className="hidden sm:inline">Search</span>
             </button>
 
             <label
               className={`p-2 rounded-xl transition-colors cursor-pointer ${
                 isDarkMode
-                  ? 'text-slate-400 hover:text-emerald-400 hover:bg-emerald-950/30'
+                  ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
                   : 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100'
               }`}
             >
@@ -501,7 +501,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
                 isListening
                   ? 'bg-red-500/20 text-red-400 border border-red-500/40 shadow-sm shadow-red-500/20'
                   : isDarkMode
-                  ? 'text-slate-400 hover:text-emerald-400 hover:bg-emerald-950/30'
+                  ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
                   : 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100'
               }`}
             >
@@ -523,7 +523,7 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
             <span
               className={`hidden sm:flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md border ${
                 isDarkMode
-                  ? 'border-emerald-900/50 text-slate-500 bg-emerald-950/20'
+                ? 'border-slate-700 text-slate-500 bg-slate-900/60'
                   : 'border-slate-200 text-slate-400 bg-slate-50'
               }`}
             >
@@ -540,9 +540,9 @@ const ChatInput = ({ onSend, isStreaming = false, isDarkMode = true }) => {
                 isStreaming
                   ? 'bg-red-500/20 text-red-400 border border-red-500/30'
                   : input.trim() || attachments.length > 0
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-black shadow-emerald-500/25'
+                  ? 'bg-slate-100 text-slate-950 shadow-black/30 hover:bg-white'
                   : isDarkMode
-                  ? 'bg-emerald-950/30 text-slate-600 border border-emerald-900/30 cursor-not-allowed'
+                  ? 'bg-slate-800/70 text-slate-600 border border-slate-700 cursor-not-allowed'
                   : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
               }`}
             >

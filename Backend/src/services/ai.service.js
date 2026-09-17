@@ -17,6 +17,8 @@ const MISTRAL_MODELS = [
   "ministral-8b-latest"
 ];
 
+const PROVIDER_TIMEOUT_MS = 4000;
+
 /**
  * Builds formatted system grounding context for 2026 and Marfex AI brand identity.
  */
@@ -97,7 +99,7 @@ async function streamGemini(messages, onToken) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ contents }),
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         }
       );
 
@@ -153,7 +155,7 @@ async function streamMistral(messages, onToken) {
           messages: formattedMessages,
           stream: true,
         }),
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
 
       if (!response.ok) {
@@ -203,7 +205,7 @@ async function callGemini(messages) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ contents }),
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         }
       );
 
@@ -250,7 +252,7 @@ async function callMistral(messages) {
           model,
           messages: formattedMessages,
         }),
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
 
       const data = await response.json();
