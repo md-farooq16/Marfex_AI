@@ -59,6 +59,71 @@ export async function chatController(req, res) {
     }
 }
 
+export async function streamChatController(req, res) {
+    const { message, chat: chatId, tempChatId, webSearch = false, attachments = [] } = req.body;
+    if ((!message || !message.trim()) && (!attachments || attachments.length === 0)) {
+        return res.status(400).json({ error: "Message or attachment is required" });
+    }
+
+    res.status(200).set({
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders?.();
+
+    try {
+        const effectiveMessage = (message || '').trim() || `[Attached ${attachments.length} file(s)]`;
+        let chat = null;
+        let title = null;
+
+        if (!chatId) {
+            title = await generateChatTitle(effectiveMessage);
+            chat = await chatModel.create({ user: req.user.id, title });
+        }
+
+        const activeChatId = chatId || chat._id;
+        await messageModel.create({ chat: activeChatId, content: effectiveMessage, role: "user", attachments });
+        const messages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
+
+        const send = (type, data) => res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
+        send("meta", { chatId: activeChatId, tempChatId, title: title || chat?.title });
+
+        const onToken = (chunk, provider) => send("token", {
+            chatId: activeChatId,
+            tempChatId,
+            chunk,
+            provider,
+        });
+        const result = await streamResponse(messages, { webSearch, attachments }, onToken);
+
+        await messageModel.create({
+            chat: activeChatId,
+            content: result.text,
+            role: "ai",
+            webSearch,
+            sources: result.sources || [],
+        });
+        const allMessages = await messageModel.find({ chat: activeChatId }).sort({ createdAt: 1 });
+        send("done", {
+            chatId: activeChatId,
+            tempChatId,
+            chat,
+            title: title || chat?.title,
+            messages: allMessages,
+            sources: result.sources || [],
+            provider: result.provider,
+        });
+        res.end();
+    } catch (error) {
+        console.error("Streaming chat error:", error);
+        if (!res.headersSent) return res.status(500).json({ error: "Failed to stream chat message" });
+        res.write(`data: ${JSON.stringify({ type: "error", message: "Failed to stream chat message" })}\n\n`);
+        res.end();
+    }
+}
+
 export async function getChatsController(req, res) {
     try {
         const user = req.user;

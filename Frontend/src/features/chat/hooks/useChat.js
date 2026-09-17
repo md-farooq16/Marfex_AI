@@ -1,6 +1,6 @@
 import { useSelector, useDispatch } from 'react-redux';
 import { initializeSocketConnection, getSocket, sendMessageSocket } from '../service/chat.socket';
-import { sendMessage, getChats, getMessages, deleteChat } from '../service/chat.api';
+import { sendMessage, streamMessage, getChats, getMessages, deleteChat } from '../service/chat.api';
 import {
     setChats,
     setCurrentChatId,
@@ -139,6 +139,41 @@ export const useChat = () => {
                     tempChatId,
                     webSearch,
                     attachments,
+                });
+            } else if (import.meta.env.PROD) {
+                await streamMessage({
+                    message: effectiveMsg,
+                    chatId: chatId || null,
+                    tempChatId,
+                    webSearch,
+                    attachments,
+                    onEvent: (event) => {
+                        if (event.type === 'meta') {
+                            dispatch(appendStreamChunk({
+                                chatId: event.chatId,
+                                tempChatId: event.tempChatId,
+                                chunk: '',
+                                title: event.title,
+                            }));
+                        } else if (event.type === 'token') {
+                            dispatch(appendStreamChunk({
+                                chatId: event.chatId || targetChatId,
+                                tempChatId,
+                                chunk: event.chunk,
+                            }));
+                        } else if (event.type === 'done') {
+                            dispatch(reconcileChat({
+                                chatId: event.chatId,
+                                tempChatId: event.tempChatId,
+                                chat: event.chat,
+                                messages: event.messages,
+                                title: event.title,
+                            }));
+                            dispatch(setLoading(false));
+                        } else if (event.type === 'error') {
+                            throw new Error(event.message);
+                        }
+                    },
                 });
             } else {
                 // HTTP fallback
